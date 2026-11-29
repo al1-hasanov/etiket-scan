@@ -52,6 +52,57 @@ public class AppFlowTest {
             assertNull(find(root, "Amounts reported per 100 g by the source"));
         }
     }
+    @Test public void nutriScoreCardShowsTheGradeOrThePlainReason() {
+        var prefs = RuntimeEnvironment.getApplication().getSharedPreferences("etiket", Context.MODE_PRIVATE);
+        // N1 şor is one of the three products listed on the home page.
+        Product base = StarterCatalogue.load(RuntimeEnvironment.getApplication()).stream()
+            .filter(x -> x.barcode().equals("4760177560085")).findFirst().orElseThrow();
+        var complete = new NutritionLabel("PER_100_G", java.util.Map.of("energyKcal", 380d, "fat", 7d, "saturatedFat", 1.2d,
+            "carbohydrates", 60d, "sugars", 12d, "fiber", 9d, "protein", 11d, "salt", 0.5d));
+        var partial = new NutritionLabel("PER_100_G", java.util.Map.of("energyKcal", 380d, "sugars", 12d, "saturatedFat", 1.2d));
+        Product graded = base.withNutrition(complete, null).withNutriScoreCategory(NutriScore.Category.GENERAL);
+        Product missing = base.withNutrition(partial, null).withNutriScoreCategory(NutriScore.Category.GENERAL);
+        Product unknown = base.withNutrition(complete, null);
+        Product exempt = base.withNutrition(complete, null).withNutriScoreCategory(NutriScore.Category.EXEMPT);
+        java.util.Map<Product, String[]> expected = new java.util.LinkedHashMap<>();
+        expected.put(graded, new String[]{"Nutri-Score B", "Calculated by Etiket from the nutrition table (2023 rules)."});
+        expected.put(missing, new String[]{"Not enough data for Nutri-Score", "Missing: Salt, Protein"});
+        expected.put(unknown, new String[]{"Product category unknown", null});
+        expected.put(exempt, new String[]{"Nutri-Score does not apply to this product", null});
+        for (var entry : expected.entrySet()) {
+            // Cached through ProductJson, so the category must survive the device's JSON round trip.
+            new ProductStore(prefs).cacheCatalogue(ApiClient.DEFAULT_BASE, java.util.List.of(entry.getKey()));
+            try (ActivityController<MainActivity> c = Robolectric.buildActivity(MainActivity.class).setup()) {
+                english(c.get());
+                click(c.get().getWindow().getDecorView(), entry.getKey().name());
+                View root = c.get().getWindow().getDecorView();
+                for (String line : entry.getValue()) if (line != null) assertNotNull("Missing: " + line, find(root, line));
+            }
+        }
+        new ProductStore(prefs).cacheCatalogue(ApiClient.DEFAULT_BASE, java.util.List.of(graded));
+        try (ActivityController<MainActivity> c = Robolectric.buildActivity(MainActivity.class).setup()) {
+            english(c.get());
+            click(c.get().getWindow().getDecorView(), graded.name());
+            View root = c.get().getWindow().getDecorView();
+            assertNotNull(find(root, "Some positive values (fibre, fruit and vegetable share) are unknown and counted as zero, so the real grade may be better."));
+            assertNull("Food is not checked for drink sweeteners", find(root, "Sweeteners could not be checked; if present, the grade would be worse."));
+        }
+    }
+    @Test public void nutriScoreCategorySurvivesSavingAndOlderSavedProductsStayUnknown() throws Exception {
+        Product p = StarterCatalogue.load(RuntimeEnvironment.getApplication()).get(0)
+            .withNutriScoreCategory(NutriScore.Category.CHEESE);
+        var json = ProductJson.write(p);
+        assertEquals("CHEESE", json.getString("nutriScoreCategory"));
+        assertEquals("CHEESE", ProductJson.read(json).nutriScoreCategory());
+        json.remove("nutriScoreCategory");
+        Product older = ProductJson.read(json);
+        assertEquals("", older.nutriScoreCategory());
+        assertEquals(NutriScore.Status.CATEGORY_UNKNOWN, older.nutriScoreAssessment().status());
+        // A grade sent by a server is never trusted; only the category and nutrition are read.
+        json.put("nutriScoreCategory", "GENERAL").put("nutriScoreAssessment",
+            new org.json.JSONObject().put("status", "COMPUTED").put("result", new org.json.JSONObject().put("grade", "a")));
+        assertNotEquals(NutriScore.Status.COMPUTED, ProductJson.read(json).nutriScoreAssessment().status());
+    }
     @Test public void languageAndSavedProductsSurviveRecreation() throws Exception {
         try (ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup()) {
             MainActivity a = controller.get(); View root = a.getWindow().getDecorView();
@@ -198,6 +249,9 @@ public class AppFlowTest {
             EditText result = firstEditText(group.getChildAt(i)); if (result != null) return result;
         }
         return null;
+    }
+    private static void english(MainActivity a) {
+        if (find(a.getWindow().getDecorView(), "EN") != null) click(a.getWindow().getDecorView(), "EN");
     }
     private static TextView find(View v, String text) {
         if (v instanceof TextView t && t.getText().toString().equals(text)) return t;

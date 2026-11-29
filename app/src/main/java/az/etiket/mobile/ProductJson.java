@@ -29,7 +29,10 @@ final class ProductJson {
             o.optString("quantity"), o.optString("ingredients"), o.optString("ingredientsLanguage"),
             o.optString("nutriScore"), nutrients, list(o.optJSONArray("allergens")), list(o.optJSONArray("traces")),
             source, o.optString("sourceUrl"), o.optString("retrievedAt"), o.optString("sourceUpdatedAt"),
-            o.optBoolean("demo"), evidence, null, label, panelSource);
+            o.optBoolean("demo"), evidence, null, label, panelSource,
+            // Older APIs and saved products have no category: the grade then shows as "category unknown".
+            // The assessment itself is always recalculated by core and never read from JSON.
+            o.optString("nutriScoreCategory"), null);
     }
     static JSONObject write(Product p) throws JSONException {
         ProductEvidence e = p.evidence();
@@ -43,7 +46,8 @@ final class ProductJson {
             .put("nutrients", new JSONObject(p.nutrients())).put("allergens", new JSONArray(p.allergens()))
             .put("traces", new JSONArray(p.traces())).put("source", p.source()).put("sourceUrl", p.sourceUrl())
             .put("retrievedAt", p.retrievedAt()).put("sourceUpdatedAt", p.sourceUpdatedAt()).put("demo", p.demo())
-            .put("evidence", evidence).put("nutrition",new JSONObject().put("basis",p.nutrition().basis()).put("values",new JSONObject(p.nutrition().values())));
+            .put("evidence", evidence).put("nutrition",new JSONObject().put("basis",p.nutrition().basis()).put("values",new JSONObject(p.nutrition().values())))
+            .put("nutriScoreCategory", p.nutriScoreCategory());
         var panel = p.nutritionSource();
         if (panel != null) product.put("nutritionSource", new JSONObject().put("kind", panel.kind().name())
             .put("name", panel.name()).put("url", panel.url()).put("observedAt", panel.observedAt()).put("packSize", panel.packSize()));
