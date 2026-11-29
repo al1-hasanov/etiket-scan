@@ -1,0 +1,55 @@
+# Open Food Facts expected Nutri-Score 2023 results (tests/unit/expected_test_results/nutriscore, main branch, fetched 2026-11-29).
+# Licence: Open Food Facts server code is AGPL-3.0; these numbers are test vectors, not copied code.
+# Empty cell = unknown value.
+name	category	redMeat	energyKj	energyFromSaturatesKj	sugars	saturatedFat	saturatedFatRatio	salt	protein	fiber	fruitVegLegumes	sweeteners	score	grade	negativePoints	positivePoints
+beverage-with-80-percent-milk	BEVERAGE	false	3378		20	5		0	5	2	0	false	17	e	24	7
+breakfast-cereals	GENERAL	false	2450		31	1.03		0.55		6.9		false	14	d	18	4
+cocoa-and-chocolate-powders	GENERAL	false	287		6.3	1.1		0.11	3.8	1.9		false	1	b	2	1
+colza-oil	FAT_OIL_NUTS_SEEDS	false		259	0		7	0	0	0		false	2	b	2	0
+cookies-with-only-prepared-nutrition-data	GENERAL	false	3460		0	15		0		0		false	20	e	20	0
+cookies	GENERAL	false	3460		0	15		0		0		false	20	e	20	0
+dairy-drink-with-80-percent-milk	BEVERAGE	false	3378		10	5		0	5	2	0	false	15	e	22	7
+dairy-drink-with-less-than-80-percent-milk	BEVERAGE	false	3378		20	5		0	5	2	0	false	17	e	24	7
+dairy-drinks-without-milk	BEVERAGE	false	3378		10	5		0	5	2	0	false	15	e	22	7
+en-apple-estimated-nutrients	GENERAL	false	207		10.1	0.02		0	0.27	1.3	100	false	-2	a	3	5
+en-avocado-oil	FAT_OIL_NUTS_SEEDS	false		606.8	0		17.9	0		0	100	false	2	b	7	5
+en-beverage-preparation-flavored-syrup	BEVERAGE	false	82		4.5	0		0.03	0			true	8	d	8	0
+en-cherry-tomatoes	GENERAL	false	81		2.48	0.06		0	0.86	1.2	100	false	-5	a	0	5
+en-coconut-water	BEVERAGE	false	82		3.5	0		0.03	0	0.25	0	false	3	c	3	0
+en-dill	GENERAL	false	202		1.2	0.27		0.15	3.93	3.5	100	false	-7	a	0	7
+en-milk	BEVERAGE	false	195		4.8	1		0.1	3.3			false	-1	b	6	7
+en-olive-oil-no-ingredients	FAT_OIL_NUTS_SEEDS	false		629	0		18.7	0		0	100	false	2	b	7	5
+en-olive-oil-unrecognized-ingredients	FAT_OIL_NUTS_SEEDS	false		629	0		18.7	0		0	100	false	2	b	7	5
+en-olive-oil	FAT_OIL_NUTS_SEEDS	false		629	0		18.7	0		0	100	false	2	b	7	5
+en-orange-juice-category-and-ingredients	BEVERAGE	false	182		8.9	0		0.5	0.2	0.5	50	false	10	e	12	2
+en-orange-juice-category	BEVERAGE	false	182		8.9	0		0.5	0.2	0.5	100	false	6	c	12	6
+en-orange	GENERAL	false	192		7.6	0.01		0.01	0.75	2.7	100	false	-3	a	2	5
+en-potatoes-category	GENERAL	false	182		8.9	0		0.5	0.2	0.5	0	false	4	c	4	0
+en-red-meat-ambiguous-category-ingredients-with-lots-of-meat	GENERAL	true	82		0	10		0	50	0	0	false	7	c	9	2
+en-red-meat-ambiguous-category-ingredients-with-no-meat	GENERAL	false	82		0	10		0	50	1.02	0	false	2	b	9	7
+en-red-meat-ambiguous-category-ingredients-with-very-little-meat	GENERAL	false	82		0	10		0	50	1.84	0	false	2	b	9	7
+en-red-meat-ambiguous-category-no-ingredients	GENERAL	false	82		0	10		0	50			false	2	b	9	7
+en-red-meat-category-no-ingredients	GENERAL	true	82		0	10		0	50			false	7	c	9	2
+en-soy-beans-processed-and-unprocessed	GENERAL	false	82		1.5	0		0.03	20	13	55	false	-13	a	0	13
+en-sugar-estimated-nutrients	GENERAL	false	1700		99.8	0		0.01		0	0	false	20	e	20	0
+en-sweeteners-erythritol	BEVERAGE	false	82		4.5	0		0.03	0		70.5	false	0	b	4	4
+en-sweeteners	BEVERAGE	false	82		4.5	0		0.03	0		70.5	true	4	c	8	4
+en-tofu	GENERAL	false	82		1.5	0		0.03	20	11.7	0	false	-12	a	0	12
+en-vegetable-crisps	GENERAL	false	82		1.5	0		0.03	20	4.05	0	false	-8	a	0	8
+flavored-spring-with-nutrition	BEVERAGE	false	378		3	0		0	0	0		false	11	e	11	0
+fr-canned-green-beans	GENERAL	false	315		3.6	0.1		1.2	5	5.3	50	false	0	a	6	6
+fr-canned-pineapple	GENERAL	false	315		3.6	0.1		1.2	5	5.3	10	false	1	b	6	5
+fr-coconut-milk	BEVERAGE	false	178		0.5	0.6		0.03	3.9	0.5	60	false	-6	b	3	9
+fr-gaspacho	GENERAL	false	148		3	0.2		0.5	0.9	1.1	95	false	-3	a	2	5
+fr-green-beans-beverage	GENERAL	false	315		3.6	0.1		0.8	5	5.3	10	false	-1	a	4	5
+fr-ice-tea-with-sweetener	BEVERAGE	false	82		4.5	0		0.03	0		0.1	true	8	d	8	0
+fr-mixed-oils-with-olive-oil	FAT_OIL_NUTS_SEEDS	false		362.6	0		9.8	0	0	0	0	false	3	c	3	0
+fr-plant-beverages-soy-milk	BEVERAGE	false	178		0.5	0.6		0.03	3.9	0.5	8	false	-4	b	3	7
+fr-rapeseed-oil	FAT_OIL_NUTS_SEEDS	false		270.1	0		7.9	0	0	0	0	false	2	b	2	0
+milk	BEVERAGE	false	3378		10	5		0	5	2	0	false	15	e	22	7
+mushrooms	GENERAL	false	667		1.1	1.2		1	2.4	10.9	69	false	-1	a	6	7
+olive-oil	FAT_OIL_NUTS_SEEDS	false		518	0		15.2	0	0	0	100	false	0	b	5	5
+pl-pickled-vegetables	GENERAL	false	53		0	0		5		1.68	69.8	false	18	d	20	2
+sunflower-oil-no-sugar	FAT_OIL_NUTS_SEEDS	false		370	0		10	0	0	0		false	4	c	4	0
+sunflower-oil	FAT_OIL_NUTS_SEEDS	false		370	0		10	0	0	0		false	4	c	4	0
+walnut-oil	FAT_OIL_NUTS_SEEDS	false		370	0		10	0	0	0		false	4	c	4	0
