@@ -114,7 +114,7 @@ final class ApiClient {
             resolveSource(base, nutritionSource.url()), nutritionSource.observedAt(), nutritionSource.packSize());
         return new Product(p.barcode(), p.name(), p.brand(), p.quantity(), p.ingredients(), p.ingredientsLanguage(), p.nutriScore(),
             p.nutrients(), p.allergens(), p.traces(), p.source(), resolveSource(base, p.sourceUrl()), p.retrievedAt(), p.sourceUpdatedAt(),
-            p.demo(), evidence, null, p.nutrition(), nutritionSource);
+            p.demo(), evidence, null, p.nutrition(), nutritionSource, p.nutriScoreCategory(), null);
     }
     static String resolveSource(String base, String source) {
         if (source == null || source.isEmpty()) return "";

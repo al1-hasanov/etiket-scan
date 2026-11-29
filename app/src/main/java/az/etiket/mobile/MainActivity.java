@@ -250,8 +250,13 @@ public class MainActivity extends ComponentActivity {
     }
     private void productCard(Product p, boolean refreshFromApi) {
         LinearLayout c = card(WHITE); LinearLayout top = row();
-        TextView icon = text(p.nutriScore().isEmpty() ? "?" : p.nutriScore().toUpperCase(Locale.ROOT), 21, GREEN, true);
-        icon.setGravity(Gravity.CENTER); icon.setBackground(shape(PALE, 13)); top.addView(icon, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        // Etiket's own grade when it could be calculated; otherwise the grade reported by the source.
+        String calculated = p.demo() ? "" : p.nutriScoreAssessment().grade();
+        String shown = calculated.isEmpty() ? p.nutriScore() : calculated;
+        TextView icon = text(shown.isEmpty() ? "?" : shown.toUpperCase(Locale.ROOT), 21,
+            calculated.isEmpty() ? GREEN : gradeTextColor(calculated), true);
+        icon.setGravity(Gravity.CENTER); icon.setBackground(shape(calculated.isEmpty() ? PALE : gradeColor(calculated), 13));
+        top.addView(icon, new LinearLayout.LayoutParams(dp(48), dp(48)));
         LinearLayout copy = column(); copy.setPadding(dp(13), 0, 0, 0);
         full(copy, text(name(p), 16, DARK, true));
         String subtitle = p.demo() ? t("NÜMUNƏ • ", "SAMPLE • ") + p.quantity() : p.brand();
@@ -264,6 +269,88 @@ public class MainActivity extends ComponentActivity {
         }); full(body, c); gap(body, 10);
     }
     private void open(Product p) { current = p; loading = false; store.remember(p); render(); }
+
+    /** Official Nutri-Score colours. Dark text on the light B, C and D backgrounds keeps the letter readable. */
+    private static int gradeColor(String grade) {
+        return switch (grade) {
+            case "a" -> 0xFF038141; case "b" -> 0xFF85BB2F; case "c" -> 0xFFFECB02; case "d" -> 0xFFEE8100; default -> 0xFFE63E11;
+        };
+    }
+    private static int gradeTextColor(String grade) { return grade.equals("a") || grade.equals("e") ? WHITE : DARK; }
+
+    private String missingName(String key) {
+        return switch (key) {
+            case "basis" -> t("istinad miqdarı (100 q / 100 ml)", "reference amount (100 g / 100 ml)");
+            case "energyKcal" -> t("Enerji", "Energy");
+            case "fat" -> t("Yağ", "Fat");
+            case "saturatedFat" -> t("Doymuş yağ", "Saturated fat");
+            case "sugars" -> t("Şəkərlər", "Sugars");
+            case "salt" -> t("Duz", "Salt");
+            case "protein" -> t("Zülal", "Protein");
+            default -> key;
+        };
+    }
+
+    /** Etiket's own Nutri-Score: a grade, or a plain reason why there is none. */
+    private void nutriScoreCard(Product p) {
+        NutriScore.Assessment assessment = p.nutriScoreAssessment();
+        LinearLayout score = card(PALE);
+        String reported = p.nutriScore().isEmpty() ? "" : p.nutriScore().toUpperCase(Locale.ROOT);
+        switch (assessment.status()) {
+            case COMPUTED -> {
+                String grade = assessment.grade();
+                LinearLayout top = row();
+                TextView badge = text(grade.toUpperCase(Locale.ROOT), 28, gradeTextColor(grade), true);
+                badge.setGravity(Gravity.CENTER); badge.setBackground(shape(gradeColor(grade), 14));
+                badge.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                top.addView(badge, new LinearLayout.LayoutParams(dp(56), dp(56)));
+                LinearLayout copy = column(); copy.setPadding(dp(14), 0, 0, 0);
+                full(copy, text("Nutri-Score " + grade.toUpperCase(Locale.ROOT), 22, DARK, true));
+                full(copy, text(t("Etiket qida dəyərləri cədvəlindən hesablayıb (2023 qaydaları).",
+                    "Calculated by Etiket from the nutrition table (2023 rules)."), 12, MUTED, false));
+                top.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
+                full(score, top);
+                var notes = assessment.notes();
+                if (notes.stream().anyMatch(note -> note.endsWith("_COUNTED_AS_ZERO"))) {
+                    gap(score, 10);
+                    full(score, text(t("Bəzi müsbət dəyərlər (lif, meyvə-tərəvəz payı) məlum deyil və 0 sayılıb, ona görə real dərəcə daha yaxşı ola bilər.",
+                        "Some positive values (fibre, fruit and vegetable share) are unknown and counted as zero, so the real grade may be better."), 12, MUTED, false));
+                }
+                if (notes.contains("SWEETENERS_UNKNOWN_ASSUMED_ABSENT")) {
+                    gap(score, 6);
+                    full(score, text(t("Tatlandırıcıların olub-olmadığı yoxlanılmayıb; varsa, dərəcə daha pis olardı.",
+                        "Sweeteners could not be checked; if present, the grade would be worse."), 12, MUTED, false));
+                }
+                score.setContentDescription("Nutri-Score " + grade.toUpperCase(Locale.ROOT));
+            }
+            case INSUFFICIENT_DATA -> {
+                full(score, text(t("Nutri-Score üçün məlumat kifayət deyil", "Not enough data for Nutri-Score"), 19, DARK, true));
+                gap(score, 5);
+                List<String> names = new ArrayList<>();
+                for (String key : assessment.missing()) names.add(missingName(key));
+                full(score, text(t("Çatışmır: ", "Missing: ") + String.join(", ", names), 13, MUTED, false));
+            }
+            case CATEGORY_UNKNOWN -> {
+                full(score, text(t("Məhsulun kateqoriyası məlum deyil", "Product category unknown"), 19, DARK, true));
+                gap(score, 5);
+                full(score, text(t("Nutri-Score içkilər, pendir, yağlar və digər qidalar üçün fərqli hesablanır, ona görə hələ dərəcə göstərilmir.",
+                    "Nutri-Score uses different rules for drinks, cheese, oils and other foods, so no grade is shown yet."), 13, MUTED, false));
+            }
+            case NOT_APPLICABLE -> {
+                full(score, text(t("Nutri-Score bu məhsula aid deyil", "Nutri-Score does not apply to this product"), 19, DARK, true));
+                gap(score, 5);
+                full(score, text(t("Məsələn, spirtli içkilər, ədviyyatlar, duz və uşaq qidası üçün hesablanmır.",
+                    "It is not calculated for products such as alcoholic drinks, spices, salt or baby food."), 13, MUTED, false));
+            }
+        }
+        if (!reported.isEmpty()) {
+            gap(score, 8);
+            full(score, text(t("Mənbənin göstərdiyi dərəcə: ", "Grade reported by the source: ") + reported, 12, MUTED, false));
+        }
+        gap(score, 6);
+        full(score, text(t("Qidalanma dərəcəsidir; təhlükəsizlik sertifikatı deyil.", "A nutrition grade, not a safety certification."), 12, MUTED, false));
+        full(body, score);
+    }
     private void listPage() {
         boolean saved = tab.equals("saved");
         full(body, text(saved ? t("Seçilmişlər", "Saved products") : t("Son baxılanlar", "Recently viewed"), 28, DARK, true)); gap(body, 7);
@@ -299,13 +386,14 @@ public class MainActivity extends ComponentActivity {
                 "Source: the retailer website. Compare ingredients with the current package label."), 13, MUTED, false));
             full(body, status); gap(body, 14);
         }
-        if (!retailer) {
+        if (p.demo()) {
         LinearLayout score = card(PALE);
         full(score, text(p.nutriScore().isEmpty() ? t("Nutri-Score məlum deyil", "Nutri-Score unavailable") : "Nutri-Score  " + p.nutriScore().toUpperCase(Locale.ROOT), 23, GREEN, true));
         gap(score, 5);
-        full(score, text(p.demo() ? t("Bu dərəcə yalnız nümunə üçündür.", "This grade is for demonstration only.") :
-            t("Mənbənin verdiyi qidalanma dərəcəsidir; təhlükəsizlik sertifikatı deyil.", "A nutrition grade reported by the source, not a safety certification."), 12, MUTED, false));
+        full(score, text(t("Bu dərəcə yalnız nümunə üçündür.", "This grade is for demonstration only."), 12, MUTED, false));
         full(body, score); gap(body, 14);
+        } else {
+            nutriScoreCard(p); gap(body, 14);
         }
         LinearLayout nutrition = card(WHITE); full(nutrition, text(t("Qida dəyərləri", "Nutrition"), 20, DARK, true));
         showNutritionSource(nutrition, p.nutritionSource());

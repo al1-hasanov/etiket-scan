@@ -37,6 +37,12 @@ a.notes();           // assumptions, e.g. FRUIT_VEG_LEGUMES_UNKNOWN_COUNTED_AS_Z
 
 `NutriScore.Category.fromOpenFoodFactsTags(tags)` maps Open Food Facts `categories_tags` to the scoring table.
 
+## In the Android app (stage 2a, app 0.8.0)
+
+The product page shows Etiket's own grade card for every non-demo product: the A–E letter in the official colour, or a plain reason (not enough data with the missing values, category unknown, or not applicable). When fibre or the fruit/vegetable share is unknown, the card says the real grade may be better; for drinks with unchecked sweeteners, it says the grade could be worse. The grade reported by the source is shown underneath when there is one. Product lists show the calculated grade, falling back to the source grade.
+
+The app stores `nutriScoreCategory` with saved and cached products and recalculates the grade on the device, so it also works offline. Products saved by 0.7 have no category and show "category unknown" until they are opened again from the API.
+
 ## Rules Etiket adds on top of the algorithm
 
 | Situation | Outcome |
