@@ -2,6 +2,7 @@ package az.etiket.backend;
 
 import az.etiket.core.Barcode;
 import az.etiket.core.DemoCatalog;
+import az.etiket.core.NutriScore;
 import az.etiket.core.Product;
 import org.springframework.stereotype.Service;
 
@@ -31,8 +32,14 @@ final class ProductService {
             var source = external.lookup(barcode);
             var localPack = PackageSize.product(product);
             Product candidate = source.product();
-            if (source.azerbaijanMarket() && localPack.isPresent() && localPack.equals(PackageSize.product(candidate)))
-                return product.withNutrition(candidate.nutrition(), candidate.nutritionSource());
+            if (source.azerbaijanMarket() && localPack.isPresent() && localPack.equals(PackageSize.product(candidate))) {
+                Product matched = product.withNutrition(candidate.nutrition(), candidate.nutritionSource());
+                // Same barcode, market and pack: the provider's category may grade the borrowed panel.
+                // A category already stored for the local product always wins.
+                if (matched.nutriScoreCategory().isEmpty() && !candidate.nutriScoreCategory().isEmpty())
+                    matched = matched.withNutriScoreCategory(NutriScore.Category.valueOf(candidate.nutriScoreCategory()));
+                return matched;
+            }
         } catch (LookupException ignored) {
             // The catalogue result is still useful during a provider outage or a missing match.
         }

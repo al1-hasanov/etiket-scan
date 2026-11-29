@@ -253,11 +253,91 @@ class ProductApiTest {
         assertEquals(1, calls.get());
     }
 
+    @Test void providerCategoryGradesACompletePanelAndSurvivesTheCache() throws Exception {
+        sourceBody = cerealWithCategories("[\"en:breakfasts\",\"en:cereals-and-potatoes\",\"en:breakfast-cereals\"]");
+        var response = get("products/3017620422003");
+        assertEquals(200, response.statusCode(), response.body());
+        JsonNode p = json.readTree(response.body());
+        assertEquals("GENERAL", p.path("nutriScoreCategory").asString());
+        assertEquals("COMPUTED", p.at("/nutriScoreAssessment/status").asString());
+        // energy 1590 kJ 4 + sugars 12 g 3 + sat. fat 1.2 g 1 + salt 0.5 g 2 = 10 ; protein 11 g 4 + fibre 9 g 5 = 9
+        assertEquals(10, p.at("/nutriScoreAssessment/result/negativePoints").asInt());
+        assertEquals(9, p.at("/nutriScoreAssessment/result/positivePoints").asInt());
+        assertEquals(1, p.at("/nutriScoreAssessment/result/score").asInt());
+        assertEquals("b", p.at("/nutriScoreAssessment/result/grade").asString());
+        assertEquals("proteins", p.at("/nutriScoreAssessment/result/components/4/id").asString());
+        assertTrue(p.at("/nutriScoreAssessment/notes").toString().contains("FRUIT_VEG_LEGUMES_UNKNOWN_COUNTED_AS_ZERO"));
+        // The provider's own grade stays in the legacy field for 0.7 clients.
+        assertEquals("c", p.path("nutriScore").asString());
+        assertEquals(p, json.readTree(get("products/3017620422003").body()));
+        assertEquals(1, calls.get());
+    }
+    @Test void noGradeIsInventedWithoutACategoryOrACompletePanel() throws Exception {
+        JsonNode uncategorised = json.readTree(get("products/3017620422003").body());
+        assertEquals("", uncategorised.path("nutriScoreCategory").asString());
+        assertEquals("CATEGORY_UNKNOWN", uncategorised.at("/nutriScoreAssessment/status").asString());
+        assertFalse(uncategorised.at("/nutriScoreAssessment/result").isObject());
+
+        db.update("DELETE FROM product_cache");
+        sourceBody = providerPanel("3017620422003", "100 g", "germany", "g", "[\"en:snacks\",\"en:sweet-snacks\"]");
+        JsonNode incomplete = json.readTree(get("products/3017620422003").body());
+        assertEquals("GENERAL", incomplete.path("nutriScoreCategory").asString());
+        assertEquals("INSUFFICIENT_DATA", incomplete.at("/nutriScoreAssessment/status").asString());
+        assertEquals("[\"saturatedFat\",\"protein\"]", incomplete.at("/nutriScoreAssessment/missing").toString());
+
+        sourceStatus = 503;
+        JsonNode starter = json.readTree(get("products/4760177560085").body());
+        assertEquals("CATEGORY_UNKNOWN", starter.at("/nutriScoreAssessment/status").asString());
+    }
+    @Test void excludedCategoriesAreNotGraded() throws Exception {
+        sourceBody = cerealWithCategories("[\"en:beverages\",\"en:alcoholic-beverages\",\"en:beers\"]");
+        JsonNode p = json.readTree(get("products/3017620422003").body());
+        assertEquals("EXEMPT", p.path("nutriScoreCategory").asString());
+        assertEquals("NOT_APPLICABLE", p.at("/nutriScoreAssessment/status").asString());
+    }
+    @Test void matchedLocalPanelAlsoUsesTheProviderCategory() throws Exception {
+        sourceBody = providerPanel("4760095105863", "1000 ml", "azerbaijan", "ml", "[\"en:dairies\",\"en:dairy-drinks\"]");
+        JsonNode p = json.readTree(get("products/4760095105863").body());
+        assertEquals("BAZARSTORE", p.path("source").asString());
+        assertEquals("BEVERAGE", p.path("nutriScoreCategory").asString());
+        assertEquals("INSUFFICIENT_DATA", p.at("/nutriScoreAssessment/status").asString());
+    }
+    @Test void cacheEntriesFromBeforeCategoriesStayUngraded() throws Exception {
+        sourceBody = cerealWithCategories("[\"en:breakfast-cereals\"]");
+        assertEquals(200, get("products/3017620422003").statusCode());
+        String payload = db.queryForObject("SELECT payload FROM product_cache WHERE barcode=?", String.class, "3017620422003");
+        var tree = json.readTree(payload);
+        var product = (tools.jackson.databind.node.ObjectNode) tree.path("product");
+        product.remove("nutriScoreCategory");
+        product.remove("nutriScoreAssessment");
+        db.update("UPDATE product_cache SET payload=? WHERE barcode=?", json.writeValueAsString(tree), "3017620422003");
+        JsonNode p = json.readTree(get("products/3017620422003").body());
+        assertEquals("", p.path("nutriScoreCategory").asString());
+        assertEquals("CATEGORY_UNKNOWN", p.at("/nutriScoreAssessment/status").asString());
+        assertEquals(1, calls.get());
+    }
+
+    private static String cerealWithCategories(String categories) {
+        return """
+            {"product":{"code":"3017620422003","product_name":"Test cereal","quantity":"500 g","lang":"en",
+            "nutriscore_grade":"c","categories_tags":%s,
+            "nutrition":{"input_sets":[{"per":"100g","per_quantity":100,"per_unit":"g","preparation":"as_sold","source":"packaging",
+             "nutrients":{"energy-kcal":{"value":380,"unit":"kcal"},"fat":{"value":7,"unit":"g"},
+              "saturated-fat":{"value":1.2,"unit":"g"},"carbohydrates":{"value":60,"unit":"g"},"sugars":{"value":12,"unit":"g"},
+              "fiber":{"value":9,"unit":"g"},"proteins":{"value":11,"unit":"g"},"salt":{"value":0.5,"unit":"g"}}}]}}}
+            """.formatted(categories);
+    }
+
     private static String providerPanel(String code, String pack, String market, String unit) {
+        return providerPanel(code, pack, market, unit, "[]");
+    }
+
+    private static String providerPanel(String code, String pack, String market, String unit, String categories) {
         return """
             {"product":{"code":"%s","product_name":"External example","quantity":"%s","countries_tags":["en:%s"],
+            "categories_tags":%s,
             "nutrition":{"input_sets":[{"per":"100%s","per_quantity":100,"per_unit":"%s","preparation":"as_sold","source":"manufacturer",
              "nutrients":{"energy-kcal":{"value":272,"unit":"kcal"},"salt":{"value":0,"unit":"g"},"sugars":{"value":68,"unit":"g"}}}]}}}
-            """.formatted(code, pack, market, unit, unit);
+            """.formatted(code, pack, market, categories, unit, unit);
     }
 }
