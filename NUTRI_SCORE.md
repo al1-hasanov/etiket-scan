@@ -18,7 +18,7 @@ Every product in `/api/v1/products/{barcode}` and the catalogue pages has two ad
 ```
 
 - `status` is `COMPUTED`, `INSUFFICIENT_DATA` (see `missing`), `CATEGORY_UNKNOWN` or `NOT_APPLICABLE`. `result` is null unless computed.
-- `nutriScoreCategory` is empty when unknown. In 1a it comes only from Open Food Facts `categories_tags`. A catalogue product that borrows a matched Open Food Facts panel also borrows its category. Starter catalogue products stay `CATEGORY_UNKNOWN` until stage 1b adds stored categories.
+- `nutriScoreCategory` is empty when unknown. It comes from Open Food Facts `categories_tags` (1a) or from the reviewer's `nutri_score_category` CSV column (1b, see below). A catalogue product that borrows a matched Open Food Facts panel also borrows its category unless it already has one. Starter catalogue products stay `CATEGORY_UNKNOWN`.
 - The assessment is recalculated on every load from `nutrition` and `nutriScoreCategory`; a stored or submitted assessment is ignored.
 - The legacy `nutriScore` field is unchanged: it is still the grade supplied by the source, so 0.7 Android clients behave as before.
 - Open Food Facts cache entries written before this release have no category and show `CATEGORY_UNKNOWN` until they refresh (24 hours by default).
@@ -36,6 +36,14 @@ a.notes();           // assumptions, e.g. FRUIT_VEG_LEGUMES_UNKNOWN_COUNTED_AS_Z
 ```
 
 `NutriScore.Category.fromOpenFoodFactsTags(tags)` maps Open Food Facts `categories_tags` to the scoring table.
+
+## Categories for verified imports (stage 1b)
+
+The verified-product CSV on `/review` has an optional `nutri_score_category` column. Allowed values (any letter case): `GENERAL`, `CHEESE`, `FAT_OIL_NUTS_SEEDS`, `BEVERAGE`, `WATER`, `EXEMPT`. A blank cell means unknown, so the product shows no grade. Any other value blocks the batch with `NUTRI_SCORE_CATEGORY_INVALID`.
+
+Choose the category from the product type, not from its numbers: milk, dairy and plant drinks, juices, teas and coffees are `BEVERAGE`; only plain water is `WATER`; oils, butter, cream, nuts and seeds are `FAT_OIL_NUTS_SEEDS`; alcohol, spices, salt, baby food and supplements are `EXEMPT`.
+
+To add categories to products imported before 1b, upload the same rows again with the category filled in. A row whose label data is identical and whose stored category is empty shows `ADDS_NUTRI_SCORE_CATEGORY`; publishing changes only the category and keeps the original reviewer and review time (the category reviewer is stored separately). Re-sending rows with a blank category, or with the same category, is `UNCHANGED`. Changing a category that is already set is blocked with `NUTRI_SCORE_CATEGORY_ALREADY_SET`; any other changed field is still `BARCODE_ALREADY_EXISTS`. No database migration is needed: the category is stored inside the existing product JSON.
 
 ## In the Android app (stage 2a, app 0.8.0)
 

@@ -144,6 +144,68 @@ class SubmissionApiTest {
         assertEquals(77, catalogue.summary().get("products"));
     }
 
+    @Test void csvCategoryGradesImportedProductsAndCanBeAddedLater() throws Exception {
+        String header = "barcode,name,pack_size,source_url,nutrition_basis,energy_kcal,fat_g,saturated_fat_g,"
+            + "carbohydrates_g,sugars_g,fiber_g,protein_g,salt_g,nutri_score_category\n";
+        String cereal = "4000000000013,Sınaq yulafı,500 g,https://example.test/labels/oats,PER_100_G,380,7,1.2,60,12,9,11,0.5,";
+        String juice = "4000000000020,Sınaq şirəsi,1 L,https://example.test/labels/juice,PER_100_ML,45,0,0,10,9,,0.5,0,";
+
+        // First import without categories: products are published but have no grade.
+        String first = header + cereal + "\n" + juice + "\n";
+        assertTrue(catalogueCsv(publishCatalogue(catalogueCsv("", first).path("digest").asString()), first).path("published").asBoolean());
+        JsonNode ungraded = json.readTree(get("/api/v1/products/4000000000013", false).body());
+        assertEquals("CATEGORY_UNKNOWN", ungraded.at("/nutriScoreAssessment/status").asString());
+
+        // Same rows with categories: only the category changes and both get graded.
+        String second = header + cereal + "general\n" + juice + "BEVERAGE\n";
+        JsonNode preview = catalogueCsv("", second);
+        assertEquals(2, preview.path("ready").asInt());
+        assertEquals(CatalogueCsvImport.ADDS_CATEGORY, preview.at("/rows/0/reason").asString());
+        assertEquals("GENERAL", preview.at("/rows/0/entry/nutriScoreCategory").asString());
+        JsonNode published = catalogueCsv(publishCatalogue(preview.path("digest").asString()), second);
+        assertEquals(0, published.path("added").asInt());
+        assertEquals(2, published.path("categoriesAdded").asInt());
+        JsonNode oats = json.readTree(get("/api/v1/products/4000000000013", false).body());
+        assertEquals("GENERAL", oats.path("nutriScoreCategory").asString());
+        assertEquals("b", oats.at("/nutriScoreAssessment/result/grade").asString());
+        assertEquals("Sınaq yulafı", oats.path("name").asString());
+        assertTrue(oats.at("/evidence/labelPhotoChecked").asBoolean());
+        JsonNode drink = json.readTree(get("/api/v1/products/4000000000020", false).body());
+        assertEquals("BEVERAGE", drink.path("nutriScoreCategory").asString());
+        assertEquals("COMPUTED", drink.at("/nutriScoreAssessment/status").asString());
+        String record = db.queryForObject("SELECT source_record FROM imported_catalogue_products WHERE barcode=?",
+            String.class, "4000000000013");
+        assertEquals("reviewer", json.readTree(record).path("reviewer").asString());
+        assertEquals("reviewer", json.readTree(record).path("categoryReviewer").asString());
+
+        // Re-sending either version is unchanged; a different category is blocked.
+        assertEquals(2, catalogueCsv("", second).path("unchanged").asInt());
+        assertEquals(2, catalogueCsv("", first).path("unchanged").asInt());
+        JsonNode changed = catalogueCsv("", header + cereal + "CHEESE\n");
+        assertEquals("NUTRI_SCORE_CATEGORY_ALREADY_SET", changed.at("/rows/0/reason").asString());
+        JsonNode labelChanged = catalogueCsv("", header + cereal.replace("Sınaq yulafı", "Başqa ad") + "GENERAL\n");
+        assertEquals("BARCODE_ALREADY_EXISTS", labelChanged.at("/rows/0/reason").asString());
+    }
+
+    @Test void csvCategoryIsValidatedAndImportsBeforeCategoriesStayUnchanged() throws Exception {
+        String header = "barcode,name,pack_size,source_url,nutri_score_category\n";
+        JsonNode invalid = catalogueCsv("", header + "4000000000013,Sınaq,500 g,https://example.test/x,DESSERT\n");
+        assertEquals("NUTRI_SCORE_CATEGORY_INVALID", invalid.at("/rows/0/reason").asString());
+
+        // A source record written by 0.7.1 has no category field at all.
+        String csv = CSV_HEADER + "4000000000013,Old import,400 g,https://example.test/old\n";
+        catalogueCsv(publishCatalogue(catalogueCsv("", csv).path("digest").asString()), csv);
+        var stored = (tools.jackson.databind.node.ObjectNode) json.readTree(db.queryForObject(
+            "SELECT source_record FROM imported_catalogue_products WHERE barcode=?", String.class, "4000000000013"));
+        ((tools.jackson.databind.node.ObjectNode) stored.path("entry")).remove("nutriScoreCategory");
+        stored.remove("categoryReviewer"); stored.remove("categoryCheckedAt");
+        db.update("UPDATE imported_catalogue_products SET source_record=? WHERE barcode=?", json.writeValueAsString(stored), "4000000000013");
+        assertEquals(1, catalogueCsv("", csv).path("unchanged").asInt());
+        assertEquals(CatalogueCsvImport.ADDS_CATEGORY, catalogueCsv("", header.replace("\n", "") + "\n"
+            + "4000000000013,Old import,400 g,https://example.test/old,EXEMPT\n").at("/rows/0/reason").asString());
+        assertTrue(get("/review/catalogue-template.csv", true).body().strip().endsWith(",nutri_score_category"));
+    }
+
     @Test void csvCannotReplaceAnApprovedPackagePhoto() throws Exception {
         String code = "4000000000013";
         String csv = CSV_HEADER + code + ",CSV entry,400 g,https://example.test/label\n";

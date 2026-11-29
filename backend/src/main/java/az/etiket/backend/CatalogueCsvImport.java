@@ -2,6 +2,7 @@ package az.etiket.backend;
 
 import az.etiket.core.Barcode;
 import az.etiket.core.DemoCatalog;
+import az.etiket.core.NutriScore;
 import az.etiket.core.NutritionLabel;
 import az.etiket.core.Product;
 import az.etiket.core.ProductEvidence;
@@ -34,7 +35,10 @@ final class CatalogueCsvImport {
     private static final int MAX_ROWS = 500;
     private static final Set<String> REQUIRED = Set.of("barcode", "name", "pack_size", "source_url");
     private static final Set<String> OPTIONAL = Set.of("brand", "ingredients", "ingredients_language",
-        "declared_allergens", "nutrition_basis");
+        "declared_allergens", "nutrition_basis", "nutri_score_category");
+    /** Scoring tables a reviewer may assign. UNKNOWN is expressed by leaving the cell blank. */
+    private static final Set<String> CATEGORIES = Set.of("GENERAL", "CHEESE", "FAT_OIL_NUTS_SEEDS", "BEVERAGE", "WATER", "EXEMPT");
+    static final String ADDS_CATEGORY = "ADDS_NUTRI_SCORE_CATEGORY";
     private static final Map<String, String> NUTRIENT_COLUMNS = Map.of(
         "energy_kcal", "energyKcal", "fat_g", "fat", "saturated_fat_g", "saturatedFat",
         "carbohydrates_g", "carbohydrates", "sugars_g", "sugars", "fiber_g", "fiber",
@@ -45,12 +49,27 @@ final class CatalogueCsvImport {
 
     enum Status { READY, UNCHANGED, INVALID, CONFLICT }
     record Entry(String barcode, String name, String brand, String packSize, String sourceUrl,
-        String ingredients, String ingredientsLanguage, String declaredAllergens, NutritionLabel nutrition) { }
+        String ingredients, String ingredientsLanguage, String declaredAllergens, NutritionLabel nutrition,
+        String nutriScoreCategory) {
+        Entry {
+            // Entries stored before 1b have no category: treat them as blank so identical re-imports stay unchanged.
+            nutriScoreCategory = nutriScoreCategory == null ? "" : nutriScoreCategory;
+        }
+        Entry withoutCategory() {
+            return new Entry(barcode, name, brand, packSize, sourceUrl, ingredients, ingredientsLanguage,
+                declaredAllergens, nutrition, "");
+        }
+        NutriScore.Category category() {
+            return nutriScoreCategory.isEmpty() ? NutriScore.Category.UNKNOWN : NutriScore.Category.valueOf(nutriScoreCategory);
+        }
+    }
     record Row(int row, String barcode, Entry entry, Status status, String reason) {
         Row withStatus(Status next, String reason) { return new Row(row, barcode, entry, next, reason); }
     }
-    record Result(String digest, boolean published, int added, int ready, int unchanged, int blocked, List<Row> rows) { }
-    private record SourceRecord(Entry entry, String reviewer, String checkedAt) { }
+    record Result(String digest, boolean published, int added, int categoriesAdded, int ready, int unchanged, int blocked,
+        List<Row> rows) { }
+    /** Who checked the label, and separately who later added a Nutri-Score category to an existing import. */
+    private record SourceRecord(Entry entry, String reviewer, String checkedAt, String categoryReviewer, String categoryCheckedAt) { }
 
     private final CatalogueStore catalogue;
     private final TransactionTemplate transactions;
@@ -76,23 +95,35 @@ final class CatalogueCsvImport {
         Map<String, Long> counts = parsed.stream().filter(row -> !row.barcode().isEmpty())
             .collect(Collectors.groupingBy(Row::barcode, Collectors.counting()));
         List<Row> checked = parsed.stream().map(row -> assess(row, counts)).toList();
-        List<Entry> ready = checked.stream().filter(row -> row.status() == Status.READY).map(Row::entry).toList();
+        List<Row> ready = checked.stream().filter(row -> row.status() == Status.READY).toList();
         int unchanged = (int) checked.stream().filter(row -> row.status() == Status.UNCHANGED).count();
         int blocked = checked.size() - ready.size() - unchanged;
-        if (dryRun || blocked > 0) return new Result(digest, false, 0, ready.size(), unchanged, blocked, checked);
+        if (dryRun || blocked > 0) return new Result(digest, false, 0, 0, ready.size(), unchanged, blocked, checked);
 
         String now = Instant.now().toString();
-        for (Entry entry : ready) {
+        int added = 0, categoriesAdded = 0;
+        for (Row row : ready) {
+            Entry entry = row.entry();
+            if (ADDS_CATEGORY.equals(row.reason())) {
+                // Only the category changes; the original label review and its reviewer are kept.
+                var original = json.readValue(catalogue.existingForImport(entry.barcode()).orElseThrow().importSource(), SourceRecord.class);
+                catalogue.updateImportedCategory(entry.barcode(), entry.category(), json.writeValueAsString(
+                    new SourceRecord(entry, original.reviewer(), original.checkedAt(), reviewer, now)));
+                categoriesAdded++;
+                continue;
+            }
             var evidence = new ProductEvidence("LABEL_PHOTO_REVIEWED",
                 entry.ingredients().isEmpty() ? "MISSING" : "LABEL_PHOTO_REVIEWED", true,
                 entry.ingredients().isEmpty() ? "" : entry.sourceUrl(), entry.ingredients(),
                 entry.declaredAllergens(), List.of("Reviewer-confirmed catalogue import"), false);
             var product = new Product(entry.barcode(), entry.name(), entry.brand(), entry.packSize(),
                 entry.ingredients(), entry.ingredientsLanguage(), "", Map.of(), List.of(), List.of(),
-                "REVIEWED_LABEL", entry.sourceUrl(), now, now, false, evidence, null, entry.nutrition());
-            catalogue.insertImported(product, json.writeValueAsString(new SourceRecord(entry, reviewer, now)));
+                "REVIEWED_LABEL", entry.sourceUrl(), now, now, false, evidence, null, entry.nutrition())
+                .withNutriScoreCategory(entry.category());
+            catalogue.insertImported(product, json.writeValueAsString(new SourceRecord(entry, reviewer, now, null, null)));
+            added++;
         }
-        return new Result(digest, true, ready.size(), ready.size(), unchanged, 0, checked);
+        return new Result(digest, true, added, categoriesAdded, ready.size(), unchanged, 0, checked);
     }
 
     private Row assess(Row row, Map<String, Long> counts) {
@@ -101,9 +132,16 @@ final class CatalogueCsvImport {
         var existing = catalogue.existingForImport(row.barcode());
         if (existing.isEmpty()) return row;
         String source = existing.get().importSource();
-        if (source != null && json.readValue(source, SourceRecord.class).entry().equals(row.entry()))
-            return row.withStatus(Status.UNCHANGED, "");
-        return row.withStatus(Status.CONFLICT, "BARCODE_ALREADY_EXISTS");
+        if (source == null) return row.withStatus(Status.CONFLICT, "BARCODE_ALREADY_EXISTS");
+        Entry stored = json.readValue(source, SourceRecord.class).entry();
+        if (stored.equals(row.entry())) return row.withStatus(Status.UNCHANGED, "");
+        if (!stored.withoutCategory().equals(row.entry().withoutCategory()))
+            return row.withStatus(Status.CONFLICT, "BARCODE_ALREADY_EXISTS");
+        // Same label data, different category cell.
+        String wanted = row.entry().nutriScoreCategory();
+        if (wanted.isEmpty()) return row.withStatus(Status.UNCHANGED, "");
+        if (stored.nutriScoreCategory().isEmpty()) return row.withStatus(Status.READY, ADDS_CATEGORY);
+        return row.withStatus(Status.CONFLICT, "NUTRI_SCORE_CATEGORY_ALREADY_SET");
     }
 
     private static List<Row> parse(byte[] bytes) {
@@ -148,7 +186,10 @@ final class CatalogueCsvImport {
             String language = field(record, "ingredients_language", 12, !ingredients.isEmpty() || !allergens.isEmpty());
             if (!language.isEmpty() && !language.matches("[a-z]{2,3}(-[A-Z]{2})?"))
                 throw new IllegalArgumentException("INGREDIENTS_LANGUAGE_INVALID");
-            var entry = new Entry(barcode, name, brand, size, source, ingredients, language, allergens, nutrition(record));
+            String category = field(record, "nutri_score_category", 24, false).toUpperCase(Locale.ROOT);
+            if (!category.isEmpty() && !CATEGORIES.contains(category))
+                throw new IllegalArgumentException("NUTRI_SCORE_CATEGORY_INVALID");
+            var entry = new Entry(barcode, name, brand, size, source, ingredients, language, allergens, nutrition(record), category);
             return new Row(number, barcode, entry, Status.READY, "");
         } catch (IllegalArgumentException e) {
             return new Row(number, barcode, null, Status.INVALID, e.getMessage());

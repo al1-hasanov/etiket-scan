@@ -102,6 +102,15 @@ final class CatalogueStore implements InitializingBean {
             product.barcode(), product.name(), !product.ingredients().isBlank(), json.writeValueAsString(product), sourceRecord);
     }
 
+    /** Changes only the Nutri-Score category of a CSV-imported product; every other stored fact is kept. */
+    void updateImportedCategory(String barcode, NutriScore.Category category, String sourceRecord) {
+        Product current = db.queryForObject("SELECT payload FROM imported_catalogue_products WHERE barcode=?",
+            (rs, row) -> json.readValue(rs.getString(1), Product.class), barcode);
+        int changed = db.update("UPDATE imported_catalogue_products SET payload=?, source_record=? WHERE barcode=?",
+            json.writeValueAsString(current.withNutriScoreCategory(category)), sourceRecord, barcode);
+        if (changed != 1) throw new IllegalStateException("IMPORTED_PRODUCT_MISSING");
+    }
+
     Map<String, Object> summary() {
         var counts = db.queryForMap("SELECT COUNT(*) AS total, COUNT(CASE WHEN has_ingredients THEN 1 END) AS with_ingredients, "
             + "COUNT(CASE WHEN label_reviewed THEN 1 END) AS verified FROM " + VISIBLE);
