@@ -39,6 +39,7 @@ Use the 0.7.0 Android APK with the same API address and live lookup enabled.
 | `ingredients_language` | Use the label language code, such as `az`, when you supply ingredients or allergen text. |
 | `nutrition_basis` | Use `PER_100_G` or `PER_100_ML` when supplying nutrition. |
 | `energy_kcal`, `fat_g`, `saturated_fat_g`, `carbohydrates_g`, `sugars_g`, `fiber_g`, `protein_g`, `salt_g` | Optional values per stated basis. A blank means unknown. Enter zero where the label explicitly states zero. Use a decimal point or quote a decimal comma. |
+| `nutri_score_category` | Optional, added after 0.7.1. `GENERAL`, `CHEESE`, `FAT_OIL_NUTS_SEEDS`, `BEVERAGE`, `WATER` or `EXEMPT`; blank means no grade. See [NUTRI_SCORE.md](NUTRI_SCORE.md). |
 
 Publish applies the batch in one transaction. A repeated identical row shows **Already imported**. A changed row for an existing barcode blocks the batch. Use the package-photo review workflow to publish a correction. An approved photo submission has priority over the CSV entry for that barcode.
 

@@ -155,6 +155,8 @@ function renderCatalogueRows(result) {
         const basis = row.entry.nutrition.basis === 'PER_100_ML' ? 'Per 100 ml' : 'Per 100 g';
         details.append(el('p', [basis, ...values].join(' · ')));
       }
+      details.append(el('p', 'Nutri-Score category: ' + (row.entry.nutriScoreCategory
+        ? row.entry.nutriScoreCategory.toLowerCase().replaceAll('_', ' ') : 'not set (no grade)')));
       item.append(details);
     } else {
       item.textContent = summary;
@@ -181,7 +183,10 @@ async function importCatalogue(dryRun) {
     const result = await api('/api/v1/review/catalogue-import?' + query, file, 'text/csv');
     cataloguePreview = dryRun ? result : undefined;
     catalogueMessage.textContent = result.published
-      ? 'Published ' + result.added + (result.added === 1 ? ' product. ' : ' products. ') + result.unchanged + ' already imported.'
+      ? 'Published ' + result.added + (result.added === 1 ? ' product. ' : ' products. ')
+        + (result.categoriesAdded ? 'Added a Nutri-Score category to ' + result.categoriesAdded
+          + (result.categoriesAdded === 1 ? ' product. ' : ' products. ') : '')
+        + result.unchanged + ' already imported.'
       : result.ready + ' ready, ' + result.unchanged + ' already imported, ' + result.blocked + ' blocked.'
         + (result.blocked ? ' Correct the CSV and preview it again.' : '');
     catalogueMessage.className = result.blocked ? 'error' : 'success';
