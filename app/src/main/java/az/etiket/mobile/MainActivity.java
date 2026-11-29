@@ -291,6 +291,69 @@ public class MainActivity extends ComponentActivity {
         };
     }
 
+    private String componentName(String id) {
+        return switch (id) {
+            case "energy" -> t("Enerji", "Energy");
+            case "energy_from_saturated_fat" -> t("Doymuş yağdan enerji", "Energy from saturated fat");
+            case "sugars" -> t("Şəkərlər", "Sugars");
+            case "saturated_fat" -> t("Doymuş yağ", "Saturated fat");
+            case "saturated_fat_ratio" -> t("Yağda doymuş yağın payı", "Saturated share of fat");
+            case "salt" -> t("Duz", "Salt");
+            case "non_nutritive_sweeteners" -> t("Tatlandırıcılar", "Sweeteners");
+            case "proteins" -> t("Zülal", "Protein");
+            case "fiber" -> t("Lif", "Fibre");
+            case "fruits_vegetables_legumes" -> t("Meyvə, tərəvəz, paxlalılar", "Fruit, vegetables, legumes");
+            default -> id;
+        };
+    }
+
+    private String componentValue(NutriScore.Component c, List<String> notes) {
+        if (c.id().equals("non_nutritive_sweeteners")) {
+            if (notes.contains("SWEETENERS_UNKNOWN_ASSUMED_ABSENT")) return t("Yoxlanmayıb (yox sayılır)", "Not checked (assumed absent)");
+            return c.value() != null && c.value() > 0 ? t("Var", "Present") : t("Yoxdur", "None");
+        }
+        if (c.value() == null) return t("Məlum deyil (0 sayılır)", "Unknown (counted as 0)");
+        return switch (c.unit()) {
+            case "kJ" -> Math.round(c.value()) + " kJ";
+            case "%" -> BigDecimal.valueOf(c.value()).setScale(1, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString() + " %";
+            default -> BigDecimal.valueOf(c.value()).setScale(2, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString() + " " + c.unit();
+        };
+    }
+
+    /** One line per Nutri-Score component: what was counted, its value and its points. */
+    private void nutriScoreBreakdown(LinearLayout parent, NutriScore.Result result, List<String> notes) {
+        gap(parent, 8);
+        full(parent, text(t("Dərəcəni aşağı salır", "Lowers the grade"), 15, DARK, true));
+        for (NutriScore.Component c : result.components()) if (c.negative()) componentRow(parent, c, notes);
+        gap(parent, 12);
+        full(parent, text(t("Dərəcəni yaxşılaşdırır", "Improves the grade"), 15, DARK, true));
+        for (NutriScore.Component c : result.components()) if (!c.negative()) componentRow(parent, c, notes);
+        if (!result.proteinCounted()) {
+            int limit = result.category() == NutriScore.Category.FAT_OIL_NUTS_SEEDS ? 7 : 11;
+            gap(parent, 6);
+            full(parent, text(t("Zülal nəzərə alınmayıb: mənfi ballar " + limit + " və ya çoxdur.",
+                "Protein not counted: negative points are " + limit + " or more."), 12, MUTED, false));
+        }
+        gap(parent, 12);
+        full(parent, text(t("Bal: ", "Score: ") + result.negativePoints() + " − " + result.positivePoints() + " = " + result.score()
+            + t(" (aşağı daha yaxşıdır)", " (lower is better)"), 14, DARK, true));
+    }
+
+    private void componentRow(LinearLayout parent, NutriScore.Component c, List<String> notes) {
+        LinearLayout line = row(); line.setPadding(0, dp(7), 0, dp(7));
+        LinearLayout copy = column();
+        String name = componentName(c.id()), value = componentValue(c, notes);
+        full(copy, text(name, 14, DARK, false));
+        full(copy, text(value, 12, MUTED, false));
+        line.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
+        int color = c.points() == 0 ? MUTED : c.negative() ? 0xFFB3261E : GREEN;
+        line.addView(text(c.points() + "/" + c.maxPoints(), 14, color, true));
+        line.setContentDescription(name + ", " + value + ", " + c.points() + t(" bal, maksimum ", " of ") + c.maxPoints()
+            + t("", " points"));
+        line.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        full(parent, line);
+    }
+
     /** Etiket's own Nutri-Score: a grade, or a plain reason why there is none. */
     private void nutriScoreCard(Product p) {
         NutriScore.Assessment assessment = p.nutriScoreAssessment();
@@ -321,6 +384,18 @@ public class MainActivity extends ComponentActivity {
                     full(score, text(t("Tatlandırıcıların olub-olmadığı yoxlanılmayıb; varsa, dərəcə daha pis olardı.",
                         "Sweeteners could not be checked; if present, the grade would be worse."), 12, MUTED, false));
                 }
+                // Collapsed by default; toggled in place so the page keeps its scroll position.
+                LinearLayout details = column(); details.setVisibility(View.GONE);
+                nutriScoreBreakdown(details, assessment.result(), notes);
+                String showLabel = t("Hesablamanı göstər", "Show how it was calculated");
+                TextView toggle = text(showLabel, 14, GREEN, true);
+                toggle.setPadding(0, dp(12), 0, dp(4)); toggle.setFocusable(true);
+                toggle.setOnClickListener(v -> {
+                    boolean show = details.getVisibility() != View.VISIBLE;
+                    details.setVisibility(show ? View.VISIBLE : View.GONE);
+                    toggle.setText(show ? t("Hesablamanı gizlət", "Hide the calculation") : showLabel);
+                });
+                full(score, toggle); full(score, details);
                 score.setContentDescription("Nutri-Score " + grade.toUpperCase(Locale.ROOT));
             }
             case INSUFFICIENT_DATA -> {

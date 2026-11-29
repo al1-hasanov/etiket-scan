@@ -88,6 +88,53 @@ public class AppFlowTest {
             assertNull("Food is not checked for drink sweeteners", find(root, "Sweeteners could not be checked; if present, the grade would be worse."));
         }
     }
+    @Test public void nutriScoreBreakdownExplainsEveryPointAndUnknownValue() {
+        var prefs = RuntimeEnvironment.getApplication().getSharedPreferences("etiket", Context.MODE_PRIVATE);
+        Product base = StarterCatalogue.load(RuntimeEnvironment.getApplication()).stream()
+            .filter(x -> x.barcode().equals("4760177560085")).findFirst().orElseThrow();
+        var cereal = new NutritionLabel("PER_100_G", java.util.Map.of("energyKcal", 380d, "fat", 7d, "saturatedFat", 1.2d,
+            "carbohydrates", 60d, "sugars", 12d, "fiber", 9d, "protein", 11d, "salt", 0.5d));
+        new ProductStore(prefs).cacheCatalogue(ApiClient.DEFAULT_BASE,
+            java.util.List.of(base.withNutrition(cereal, null).withNutriScoreCategory(NutriScore.Category.GENERAL)));
+        try (ActivityController<MainActivity> c = Robolectric.buildActivity(MainActivity.class).setup()) {
+            english(c.get());
+            click(c.get().getWindow().getDecorView(), base.name());
+            View root = c.get().getWindow().getDecorView();
+            TextView heading = find(root, "Lowers the grade");
+            assertNotNull(heading);
+            assertFalse("The breakdown starts collapsed", visible(heading));
+            click(root, "Show how it was calculated");
+            assertTrue(visible(heading));
+            // energy 1590 kJ 4, sugars 12 g 3, saturated fat 1.2 g 1, salt 0.5 g 2 ; protein 11 g 4, fibre 9 g 5, fruit/veg unknown 0
+            for (String line : new String[]{"1590 kJ", "4/10", "12 g", "3/15", "1.2 g", "1/10", "0.5 g", "2/20",
+                    "Improves the grade", "11 g", "4/7", "9 g", "5/5", "Unknown (counted as 0)", "0/5",
+                    "Score: 10 − 9 = 1 (lower is better)"})
+                assertNotNull("Missing: " + line, find(root, line));
+            assertNull(find(root, "Protein not counted: negative points are 11 or more."));
+            click(root, "Hide the calculation");
+            assertFalse(visible(heading));
+        }
+    }
+    @Test public void nutriScoreBreakdownSaysWhenProteinIsNotCounted() {
+        var prefs = RuntimeEnvironment.getApplication().getSharedPreferences("etiket", Context.MODE_PRIVATE);
+        Product base = StarterCatalogue.load(RuntimeEnvironment.getApplication()).stream()
+            .filter(x -> x.barcode().equals("4760177560085")).findFirst().orElseThrow();
+        // Salty, fatty food: energy 4 + saturated fat 10 + salt 8 = 22 negative points, so protein is ignored.
+        var salty = new NutritionLabel("PER_100_G", java.util.Map.of("energyKcal", 400d, "fat", 32d, "saturatedFat", 20d,
+            "sugars", 0d, "protein", 27d, "salt", 1.8d));
+        new ProductStore(prefs).cacheCatalogue(ApiClient.DEFAULT_BASE,
+            java.util.List.of(base.withNutrition(salty, null).withNutriScoreCategory(NutriScore.Category.GENERAL)));
+        try (ActivityController<MainActivity> c = Robolectric.buildActivity(MainActivity.class).setup()) {
+            english(c.get());
+            click(c.get().getWindow().getDecorView(), base.name());
+            View root = c.get().getWindow().getDecorView();
+            assertNotNull(find(root, "Nutri-Score E"));
+            click(root, "Show how it was calculated");
+            assertNotNull(find(root, "Protein not counted: negative points are 11 or more."));
+            assertNull("Protein has no row when it is not counted", find(root, "4/7"));
+            assertNotNull(find(root, "Score: 22 − 0 = 22 (lower is better)"));
+        }
+    }
     @Test public void nutriScoreCategorySurvivesSavingAndOlderSavedProductsStayUnknown() throws Exception {
         Product p = StarterCatalogue.load(RuntimeEnvironment.getApplication()).get(0)
             .withNutriScoreCategory(NutriScore.Category.CHEESE);
@@ -249,6 +296,11 @@ public class AppFlowTest {
             EditText result = firstEditText(group.getChildAt(i)); if (result != null) return result;
         }
         return null;
+    }
+    private static boolean visible(View v) {
+        for (View view = v; view != null; view = view.getParent() instanceof View parent ? parent : null)
+            if (view.getVisibility() != View.VISIBLE) return false;
+        return true;
     }
     private static void english(MainActivity a) {
         if (find(a.getWindow().getDecorView(), "EN") != null) click(a.getWindow().getDecorView(), "EN");
