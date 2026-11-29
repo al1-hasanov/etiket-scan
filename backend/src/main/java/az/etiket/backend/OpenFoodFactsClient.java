@@ -1,6 +1,7 @@
 package az.etiket.backend;
 
 import az.etiket.core.Barcode;
+import az.etiket.core.NutriScore;
 import az.etiket.core.NutritionLabel;
 import az.etiket.core.NutritionSource;
 import az.etiket.core.Product;
@@ -63,7 +64,7 @@ final class OpenFoodFactsClient {
         nextAllowedAt = now + intervalNanos;
         String fields = "code,product_name,product_name_en,product_name_az,brands,quantity,"
             + "ingredients_text,ingredients_text_az,lang,nutriscore_grade,nutrition,"
-            + "allergens_tags,traces_tags,countries_tags,last_modified_t";
+            + "allergens_tags,traces_tags,countries_tags,categories_tags,last_modified_t";
         HttpRequest request = HttpRequest.newBuilder(URI.create(baseUrl + "/api/v3.6/product/" + barcode
             + ".json?fields=" + fields)).timeout(timeout).header("User-Agent", userAgent)
             .header("Accept", "application/json").GET().build();
@@ -116,8 +117,9 @@ final class OpenFoodFactsClient {
                     tags(product.path("allergens_tags")), tags(product.path("traces_tags")),
                     "OPEN_FOOD_FACTS", "https://world.openfoodfacts.org/product/" + barcode,
                     Instant.now().toString(), modified > 0 ? Instant.ofEpochSecond(modified).toString() : "", false,
-                    null, null, nutrition, conflict ? NutritionSource.conflict() : null);
-                return new Lookup(result, tags(product.path("countries_tags")).contains("en:azerbaijan"));
+                    null, null, nutrition, conflict ? NutritionSource.conflict() : null)
+                    .withNutriScoreCategory(NutriScore.Category.fromOpenFoodFactsTags(tags(product.path("categories_tags"))));
+                return new Lookup(result,tags(product.path("countries_tags")).contains("en:azerbaijan"));
             }
         } catch (LookupException e) { throw e;
         } catch (InterruptedException e) {

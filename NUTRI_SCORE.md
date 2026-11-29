@@ -1,6 +1,27 @@
 # Nutri-Score calculation (core, step 1 of the score milestone)
 
-`core/src/main/java/az/etiket/core/NutriScore.java` calculates the **2023 Nutri-Score** (general foods, cheese, fats/oils/nuts/seeds, beverages, water). It is shared by the backend and the Android app, like `IngredientExplainer`. Nothing calls it yet: wiring it into the API and the product page is the next step.
+`core/src/main/java/az/etiket/core/NutriScore.java` calculates the **2023 Nutri-Score** (general foods, cheese, fats/oils/nuts/seeds, beverages, water). It is shared by the backend and the Android app, like `IngredientExplainer`.
+
+## In the product API (stage 1a)
+
+Every product in `/api/v1/products/{barcode}` and the catalogue pages has two additive fields:
+
+```json
+"nutriScoreCategory": "GENERAL",
+"nutriScoreAssessment": {
+  "status": "COMPUTED",
+  "result": { "grade": "b", "score": 1, "negativePoints": 10, "positivePoints": 9, "proteinCounted": true,
+              "category": "GENERAL", "components": [ { "id": "energy", "value": 1589.9, "unit": "kJ", "points": 4, "maxPoints": 10, "negative": true } ] },
+  "missing": [],
+  "notes": ["ENERGY_CONVERTED_FROM_KCAL", "FRUIT_VEG_LEGUMES_UNKNOWN_COUNTED_AS_ZERO"]
+}
+```
+
+- `status` is `COMPUTED`, `INSUFFICIENT_DATA` (see `missing`), `CATEGORY_UNKNOWN` or `NOT_APPLICABLE`. `result` is null unless computed.
+- `nutriScoreCategory` is empty when unknown. In 1a it comes only from Open Food Facts `categories_tags`. A catalogue product that borrows a matched Open Food Facts panel also borrows its category. Starter catalogue products stay `CATEGORY_UNKNOWN` until stage 1b adds stored categories.
+- The assessment is recalculated on every load from `nutrition` and `nutriScoreCategory`; a stored or submitted assessment is ignored.
+- The legacy `nutriScore` field is unchanged: it is still the grade supplied by the source, so 0.7 Android clients behave as before.
+- Open Food Facts cache entries written before this release have no category and show `CATEGORY_UNKNOWN` until they refresh (24 hours by default).
 
 ## Usage
 
